@@ -1,0 +1,12 @@
+schema_version = "1.0.0"
+id = "te_blender_pipeline"
+version = "1.0.0"
+name = "TitanExclusion TA"
+tagline = "Validate names, calibrate UVs, bake wind weights and export FBX"
+maintainer = "TitanExclusion Technical Art"
+type = "add-on"
+blender_version_min = "4.2.0"
+license = ["SPDX:GPL-3.0-only"]
+
+[permissions]
+files = "Write FBX files to the selected export directory"

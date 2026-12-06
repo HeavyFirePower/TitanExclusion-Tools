@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.venv/
+*.blend[0-9]
+*.fbx
+TextureAudit*.csv
+.DS_Store
+Thumbs.db

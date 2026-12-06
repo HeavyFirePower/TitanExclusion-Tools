@@ -1,0 +1,57 @@
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Shared"))
+import te_rules
+from image_header import SUPPORTED, REVIEW, metadata
+
+@dataclass(frozen=True)
+class Result:
+    path: Path
+    width: int = 0
+    height: int = 0
+    bits: tuple = ()
+    errors: tuple = ()
+    notes: tuple = ()
+
+def audit_file(path):
+    config = te_rules.TEXTURES
+    errors, notes = [], []
+    issue = te_rules.name_issue(path.stem, te_rules.NAMING["roles"]["texture"])
+    if issue:
+        errors.append(issue)
+    if te_rules.forbidden_directory(path.parent) or te_rules.forbidden_directory(path.parent.resolve()):
+        errors.append("directory")
+    if path.suffix.lower() not in SUPPORTED:
+        return Result(path, errors=tuple(errors + ["unsupported"]))
+    try:
+        w,h,bits = metadata(path)
+    except (ValueError, OSError, KeyError, OverflowError):
+        return Result(path, errors=tuple(errors + ["header"]))
+    if config["power_of_two"] and (w & (w-1) or h & (h-1)):
+        errors.append("pot")
+    if min(bits) < config["minimum_channel_bits"]:
+        errors.append("depth")
+    elif path.stem.rsplit("_", 1)[-1] in config["normal_suffixes"] and min(bits) < config["recommended_normal_bits"]:
+        notes.append("normal")
+    return Result(path, w, h, bits, tuple(errors), tuple(notes))
+
+def scan(folder, recursive, on_result, on_error, cancelled):
+    def error(exc):
+        on_error(str(exc))
+    for current, dirs, files in os.walk(folder, onerror=error, followlinks=False):
+        if cancelled():
+            return
+        dirs[:] = sorted(d for d in dirs if recursive and not os.path.islink(os.path.join(current,d))
+                         and not getattr(os.path, "isjunction", lambda p: False)(os.path.join(current,d)))
+        for name in sorted(files):
+            if cancelled():
+                return
+            path = Path(current) / name
+            if path.suffix.lower() in SUPPORTED | REVIEW:
+                try:
+                    on_result(audit_file(path))
+                except (OSError, RuntimeError) as exc:
+                    on_error(str(exc))

@@ -1,0 +1,108 @@
+{
+  "version": "1.0",
+  "naming": {
+    "format": "<Prefix>_<AssetName>_<PartOrVariant>_<Descriptor>",
+    "prefixes": [
+      "SM_",
+      "SK_",
+      "M_",
+      "MI_",
+      "MF_",
+      "T_",
+      "SSP_",
+      "MPC_"
+    ],
+    "roles": {
+      "static": "SM",
+      "skeletal": "SK",
+      "texture": "T"
+    },
+    "numbered_prefixes": [
+      "SM",
+      "SK",
+      "MI"
+    ],
+    "pattern": "^(?P<prefix>[A-Z]+)_(?P<asset>[A-Z][A-Za-z0-9]*)_(?P<part>[A-Z][A-Za-z0-9]*|[0-9]{2})_(?P<descriptor>[A-Z][A-Za-z0-9]*|[0-9]{2})$",
+    "numbered_texture_part_pattern": "^(?P<prefix>T)_(?P<asset>[A-Z][A-Za-z0-9]*)_(?P<part>[A-Z][A-Za-z0-9]*_[0-9]{2})_(?P<descriptor>[A-Z][A-Za-z0-9]*)$",
+    "abbreviation_replacements": {
+      "Wpn": "Weapon",
+      "Env": "Environment"
+    },
+    "default_part": "Default",
+    "default_descriptor": "01"
+  },
+  "textures": {
+    "suffixes": [
+      "BC",
+      "ORM",
+      "N",
+      "DetailNormal",
+      "DirtMask",
+      "FeatureMask",
+      "Emissive",
+      "Mask"
+    ],
+    "forbidden_suffixes": [
+      "H"
+    ],
+    "normal_suffixes": [
+      "N",
+      "DetailNormal"
+    ],
+    "minimum_channel_bits": 8,
+    "recommended_normal_bits": 16,
+    "power_of_two": true
+  },
+  "forbidden_path_segments": [
+    "Meshes"
+  ],
+  "resolutions": [
+    512,
+    1024,
+    2048,
+    4096
+  ],
+  "density_unit": "px/cm",
+  "density_presets": {
+    "env": {
+      "en": "Environment / architecture",
+      "zh": "环境 / 建筑",
+      "px_cm": 10.24
+    },
+    "prop": {
+      "en": "Prop",
+      "zh": "通用道具",
+      "px_cm": 10.24
+    },
+    "static_vehicle": {
+      "en": "Static vehicle",
+      "zh": "静态载具",
+      "px_cm": 12.5
+    },
+    "drivable_vehicle": {
+      "en": "Drivable vehicle",
+      "zh": "可驾驶载具",
+      "px_cm": 35
+    },
+    "weapon": {
+      "en": "First-person weapon",
+      "zh": "第一人称武器",
+      "px_cm": 100
+    },
+    "optics": {
+      "en": "First-person ADS optics",
+      "zh": "第一人称瞄具特写",
+      "px_cm": 130
+    },
+    "cloth": {
+      "en": "Character clothing",
+      "zh": "角色服装",
+      "px_cm": 15
+    },
+    "arms": {
+      "en": "First-person arms / gloves",
+      "zh": "第一人称手臂 / 手套",
+      "px_cm": 50
+    }
+  }
+}
