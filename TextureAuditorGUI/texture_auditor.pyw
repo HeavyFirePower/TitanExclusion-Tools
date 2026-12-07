@@ -14,6 +14,7 @@ import audit
 T = {
     "title": ("TitanExclusion · Source Texture Audit", "TitanExclusion · 源图入库质检"),
     "choose": ("Choose folder…", "选择文件夹…"), "recursive": ("Include subfolders", "递归扫描子目录"),
+    "include_legacy": ("Include Legacy", "包含 Legacy"),
     "start": ("Start audit", "开始质检"), "export": ("Export CSV report…", "导出 CSV 报告…"),
     "open": ("Open containing folder", "打开所在文件夹"), "status": ("Status", "状态"),
     "name": ("File name", "文件名"), "size": ("Dimensions / bits per channel", "尺寸 / 每通道位深"),
@@ -64,6 +65,7 @@ class Auditor:
         self.stop = threading.Event()
         self.path = tk.StringVar()
         self.recursive = tk.BooleanVar(value=True)
+        self.include_legacy = tk.BooleanVar(value=False)
         self.widgets = {}
         frame = ttk.Frame(root, padding=10)
         frame.pack(fill="both", expand=True)
@@ -83,9 +85,10 @@ class Auditor:
         toolbar = ttk.Frame(frame)
         toolbar.grid(row=1, column=0, sticky="ew", pady=8)
         self.widgets["recursive"] = ttk.Checkbutton(toolbar, variable=self.recursive)
+        self.widgets["include_legacy"] = ttk.Checkbutton(toolbar, variable=self.include_legacy)
         for key, fn in (("start", self.start), ("export", self.export), ("open", self.open_folder)):
             self.widgets[key] = ttk.Button(toolbar, command=fn)
-        for key in ("recursive", "start", "export", "open"):
+        for key in ("recursive", "include_legacy", "start", "export", "open"):
             self.widgets[key].pack(side="left", padx=(0,6))
         info = ttk.Frame(frame)
         info.grid(row=2, column=0, sticky="ew", pady=(0,7))
@@ -162,7 +165,7 @@ class Auditor:
     def refresh(self):
         self.counter.config(text=self.t("counts").format(len(self.results), self.passed, self.warned, len(self.results)-self.passed-self.warned))
         self.progress.config(text=self.t(self.state))
-        for w in (self.entry, *(self.widgets[k] for k in ("start","choose","recursive"))):
+        for w in (self.entry, *(self.widgets[k] for k in ("start","choose","recursive","include_legacy"))):
             w.state(["disabled"] if self.busy else ["!disabled"])
         self.widgets["export"].state(["disabled"] if self.busy or self.state == "ready" else ["!disabled"])
 
@@ -185,10 +188,11 @@ class Auditor:
         self.detail.config(text="")
         self.refresh()
         recursive = self.recursive.get()
+        include_legacy = self.include_legacy.get()
         def worker():
             try:
                 audit.scan(folder.absolute(), recursive, lambda r: self.events.put(("row", r)),
-                           lambda e: self.events.put(("error", e)), self.stop.is_set)
+                           lambda e: self.events.put(("error", e)), self.stop.is_set, include_legacy=include_legacy)
             except Exception as exc:
                 self.events.put(("error", str(exc)))
             finally:

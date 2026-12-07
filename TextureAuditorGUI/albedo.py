@@ -6,9 +6,17 @@ from functools import lru_cache
 from itertools import repeat
 from struct import error as StructError
 from zlib import error as ZlibError
-from pixel_source import open_pixels
-from image_header import SUPPORTED, REVIEW
-from te_rules import ALBEDO, albedo_severity
+if __package__:
+    from .pixel_source import open_pixels
+    from .image_header import SUPPORTED, REVIEW
+    from importlib import import_module
+    _rules = import_module((__package__.rpartition(".")[0] + ".Shared.te_rules").lstrip("."))
+    ALBEDO, albedo_severity = _rules.ALBEDO, _rules.albedo_severity
+    split_texture_tile = _rules.split_texture_tile
+else:
+    from pixel_source import open_pixels
+    from image_header import SUPPORTED, REVIEW
+    from te_rules import ALBEDO, albedo_severity, split_texture_tile
 
 
 @lru_cache(maxsize=2)
@@ -36,9 +44,11 @@ class Measurement:
 
 
 def paired_mask(path):
-    stem=(path.stem[:-3]+"_ORM").casefold()
-    matches=[p for p in path.parent.iterdir()
-             if p.is_file() and p.stem.casefold()==stem and p.suffix.lower() in SUPPORTED|REVIEW]
+    stem, tile = split_texture_tile(path.stem)
+    target = ((stem[:-3] + "_ORM").casefold(), tile)
+    matches = [p for p in path.parent.iterdir()
+               if p.suffix.lower() in SUPPORTED | REVIEW
+               and split_texture_tile(p.stem.casefold()) == target and p.is_file()]
     same=[p for p in matches if p.suffix.lower()==path.suffix.lower()]
     choices=same or matches
     if len(choices)>1:
@@ -83,11 +93,13 @@ def _measure_pair(path,mask,prefer_pillow):
 
 
 
-def measure(path):
+def measure(path, prefer_pillow=True):
     # Preserve the valid dark reading if only the paired file is ambiguous or unreadable.
     failures=(OSError, ValueError, RuntimeError, KeyError, OverflowError, EOFError,
               SyntaxError, StopIteration, StructError, ZlibError)
     def read_pair(mask):
+        if not prefer_pillow:
+            return _measure_pair(path,mask,False)
         try:
             return _measure_pair(path,mask,True)
         except failures:

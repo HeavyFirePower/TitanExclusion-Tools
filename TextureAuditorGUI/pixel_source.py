@@ -7,7 +7,10 @@ import struct
 import sys
 import zlib
 
-from image_header import metadata, read
+if __package__:
+    from .image_header import metadata, read
+else:
+    from image_header import metadata, read
 
 
 def _samples(data, bits, order):
