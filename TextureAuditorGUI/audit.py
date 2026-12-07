@@ -2,9 +2,12 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import sys
+import struct
+import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Shared"))
 import te_rules
+from albedo import Measurement, measure
 from image_header import SUPPORTED, REVIEW, metadata
 
 @dataclass(frozen=True)
@@ -15,6 +18,14 @@ class Result:
     bits: tuple = ()
     errors: tuple = ()
     notes: tuple = ()
+    albedo: Measurement | None = None
+    warnings: tuple = ()
+
+    @property
+    def status(self):
+        if self.errors or (self.albedo and self.albedo.status=="fail"): return "fail"
+        if self.warnings or (self.albedo and self.albedo.status=="warn"): return "warn"
+        return "pass"
 
 def audit_file(path):
     config = te_rules.TEXTURES
@@ -36,7 +47,16 @@ def audit_file(path):
         errors.append("depth")
     elif path.stem.rsplit("_", 1)[-1] in config["normal_suffixes"] and min(bits) < config["recommended_normal_bits"]:
         notes.append("normal")
-    return Result(path, w, h, bits, tuple(errors), tuple(notes))
+    pixels = None
+    warnings = []
+    placeholder = path.stem.lower().startswith("t_default_") or "_core" in (p.casefold() for p in path.parts)
+    if path.stem.lower().endswith("_bc") and not placeholder:
+        try:
+            pixels = measure(path)
+        except (ValueError, OSError, RuntimeError, KeyError, OverflowError, MemoryError, EOFError,
+                SyntaxError, StopIteration, struct.error, zlib.error):
+            warnings.append("pixel_read")
+    return Result(path, w, h, bits, tuple(errors), tuple(notes), pixels, tuple(warnings))
 
 def scan(folder, recursive, on_result, on_error, cancelled):
     def error(exc):

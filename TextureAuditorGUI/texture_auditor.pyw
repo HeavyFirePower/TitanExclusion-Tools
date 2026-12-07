@@ -18,7 +18,13 @@ T = {
     "open": ("Open containing folder", "打开所在文件夹"), "status": ("Status", "状态"),
     "name": ("File name", "文件名"), "size": ("Dimensions / bits per channel", "尺寸 / 每通道位深"),
     "details": ("Findings and suggested fixes", "问题描述与修复建议"), "path": ("Full path", "完整路径"),
-    "counts": ("Scanned  {0}      Passed  {1}      Failed  {2}", "扫描总数  {0}      通过  {1}      违规  {2}"),
+    "counts": ("Scanned  {0}      Passed  {1}      Warnings  {2}      Failed  {3}", "扫描总数  {0}      通过  {1}      警告  {2}      违规  {3}"),
+    "warn": ("WARN", "警告"),
+    "albedo": ("[Rule 26] Albedo range · dark {0} | bright dielectric {1} ({2})", "[Rule 26] 反照率范围 · 死黑 {0} | 非金属过曝 {1}（{2}）"),
+    "no_mask": ("No ORM: all visible pixels tested.", "无同名 ORM，按全部可见像素计算。"),
+    "no_dielectric": ("N/A (all metallic)", "不适用（全部为金属）"),
+    "transparent": ("[Rule 26] Fully transparent; no eligible pixels.", "[Rule 26] 全透明，无可测像素。"),
+    "pixel_read": ("[Rule 26] No reliable measurement. Check BC/ORM readability, format and duplicate ORM files.", "[Rule 26] 未获得可靠读数。请检查底色与 ORM 的可读性、格式及是否有多个同名 ORM。"),
     "pass": ("PASS", "通过"), "fail": ("FAIL", "违规"), "clean": ("Meets source-image rules.", "符合源图入库规范。"),
     "format": ("Use T_AssetName_PartOrVariant_Channel. Write words in PascalCase and variants with two digits.",
                "使用 T_主体名_部件或变体_通道，英文词组用 PascalCase，变体编号用两位数字。"),
@@ -52,7 +58,7 @@ class Auditor:
         system_locale = (locale.getlocale()[0] or "").lower()
         self.zh = system_locale.startswith(("zh", "chinese"))
         self.results, self.errors = [], []
-        self.passed = 0
+        self.passed = self.warned = 0
         self.state, self.busy = "ready", False
         self.events = queue.Queue()
         self.stop = threading.Event()
@@ -100,6 +106,7 @@ class Auditor:
         sy.grid(row=0, column=1, sticky="ns")
         sx.grid(row=1, column=0, sticky="ew")
         self.tree.configure(yscrollcommand=sy.set, xscrollcommand=sx.set)
+        self.tree.tag_configure("warn", foreground="#936100")
         self.tree.tag_configure("fail", foreground="#a22c24")
         self.tree.tag_configure("pass", foreground="#22703a")
         self.tree.bind("<Double-1>", lambda _: self.open_folder())
@@ -130,17 +137,30 @@ class Auditor:
         params = dict(abbr=", ".join(audit.te_rules.NAMING["abbreviation_replacements"]),
                       suffixes=", ".join(config["suffixes"]), minimum=config["minimum_channel_bits"],
                       normal_bits=config["recommended_normal_bits"])
-        issues = " ".join(self.t(key).format(**params) for key in r.errors + r.notes) or self.t("clean")
+        issues = " ".join(self.t(key).format(**params) for key in r.errors + r.warnings + r.notes)
+        if r.albedo:
+            m=r.albedo
+            def ratio(count,total):
+                return f"{100*count/total:.6f}% ({count:,}/{total:,})"
+            if m.visible:
+                high=self.t("pixel_read") if m.mask_unreadable else (ratio(m.bright,m.dielectric) if m.dielectric else self.t("no_dielectric"))
+                info=self.t("albedo").format(ratio(m.dark,m.visible),high,m.status.upper())
+                if m.mask or not m.mask_unreadable:
+                    info+="  "+(m.mask or self.t("no_mask"))
+            else:
+                info=self.t("transparent")
+            issues=" ".join(filter(None,(info,issues)))
+        issues=issues or self.t("clean")
         bits = "/".join(str(n) for n in dict.fromkeys(r.bits))
         size = f"{r.width} × {r.height} / {bits} bit" if r.width else "—"
-        return self.t("fail" if r.errors else "pass"), r.path.name, size, issues, str(r.path)
+        return self.t(r.status), r.path.name, size, issues, str(r.path)
 
     def detail_text(self):
         selected = self.tree.selection()
         self.detail.config(text=self.values(self.results[int(selected[0])])[3] if selected else "")
 
     def refresh(self):
-        self.counter.config(text=self.t("counts").format(len(self.results), self.passed, len(self.results)-self.passed))
+        self.counter.config(text=self.t("counts").format(len(self.results), self.passed, self.warned, len(self.results)-self.passed-self.warned))
         self.progress.config(text=self.t(self.state))
         for w in (self.entry, *(self.widgets[k] for k in ("start","choose","recursive"))):
             w.state(["disabled"] if self.busy else ["!disabled"])
@@ -161,7 +181,7 @@ class Auditor:
         self.tree.delete(*self.tree.get_children())
         self.results.clear()
         self.errors.clear()
-        self.passed, self.state, self.busy = 0, "scanning", True
+        self.passed, self.warned, self.state, self.busy = 0, 0, "scanning", True
         self.detail.config(text="")
         self.refresh()
         recursive = self.recursive.get()
@@ -185,9 +205,10 @@ class Auditor:
             if kind == "row":
                 idx = len(self.results)
                 self.results.append(value)
-                self.passed += int(not value.errors)
+                self.passed += int(value.status=="pass")
+                self.warned += int(value.status=="warn")
                 self.tree.insert("", "end", iid=str(idx), values=self.values(value),
-                                 tags=("fail" if value.errors else "pass",))
+                                 tags=(value.status,))
             elif kind == "error":
                 self.errors.append(value)
             else:

@@ -54,10 +54,18 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\TitanExclusion-Tools\B
 Windows 需要带 Tcl/Tk 的 Python 3.10 或更新版本。双击 `TextureAuditorGUI/Launch_TextureAuditor.bat`，或在已关联 Python 的系统上双击 `texture_auditor.pyw`。工具仅依赖 Python 标准库，分发时保留同级 `Shared/` 目录。
 
 1. 选择文件夹，按需勾选 **递归扫描子目录**，点击 **开始质检**。可随时切换中英文，已有结果和修复建议同步刷新。
-2. 查看扫描、通过、违规计数。点选行可阅读完整说明；双击行或点击 **打开所在文件夹** 可定位源文件。
+2. 查看扫描、通过、警告与违规计数。点选行可阅读完整说明；双击行或点击 **打开所在文件夹** 可定位源文件。
 3. 点击 **导出 CSV 报告**，保存当前语言的逐文件结果，包含绝对路径、尺寸、每通道位深和修复建议。CSV 使用带 BOM 的 UTF-8，便于 Excel 打开。
 
 工具读取 TIFF / BigTIFF、PNG、TGA、JPEG、BMP、PSD / PSB、OpenEXR 文件头。宽高分别检查 2 的幂次，可接受矩形贴图。每通道至少 8 bit；8-bit 法线可通过并附自产法线推荐 16-bit 的提示。命名支持 `BC`、`ORM`、`N`、`DetailNormal`、`DirtMask`、`FeatureMask`、`Emissive`、`Mask`。`_H` 在提交检查中标为违规。扫描归档源目录时也会显示历史高度图，工具只读源图。遇到无法识别的受检图像头或尚无读取器的常见图像格式，结果会提示补充可核验的源图。
+
+### Rule 26 · 反照率物理范围
+
+业务 `_BC` 读取最高分辨率源像素，跳过 `_Core/` 与 `T_Default_*`。整数 RGB 按 sRGB 解码，在线性空间用 Rec.709 权重求亮度。30 和 243 是精确的 8-bit sRGB 比较边界。线性 0.015 和 0.90 为手册近似值。全透明像素排除，部分透明像素各计一次。
+
+死黑比例以全部可见像素为分母。过曝比例以可见非金属像素为分母，按归一化 UV 的像素中心对齐同目录同名 ORM。同尺寸 8-bit 素材的 B 值 0–128 均属非金属。无 ORM 时全图按非金属计算。已提供但不可读的 ORM 会给出未测量提示。严格超过 5% 为 WARN，严格超过 15% 为 FAIL。中英文列表与 CSV 均包含六位小数的百分比和原始计数。
+
+自带 Python 解码器支持常见 8/16 位非交错 RGB(A) PNG、整型条带 TIFF（未压缩、LZW、Deflate）以及 8-bit 通道的原始或 RLE TGA。8-bit 文件可优先使用已安装的 Pillow。无法精确解码时报告读取问题，仍可继续扫描其他文件。
 
 ## 规则维护与工具入口
 

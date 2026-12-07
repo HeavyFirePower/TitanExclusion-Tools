@@ -104,5 +104,19 @@
       "zh": "第一人称手臂 / 手套",
       "px_cm": 50
     }
+  },
+  "albedo_physical_range": {
+    "min_srgb": 30,
+    "max_non_metal_srgb": 243,
+    "min_linear_approx": 0.015,
+    "max_non_metal_linear_approx": 0.9,
+    "warn_ratio": 0.05,
+    "fail_ratio": 0.15,
+    "metallic_nonmetal_max_u8": 128,
+    "linear_luminance_weights": [
+      0.2126,
+      0.7152,
+      0.0722
+    ]
   }
 }

@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 
 RULES = json.loads(Path(__file__).with_name("te_rules_schema.json").read_text(encoding="utf-8-sig"))
+ALBEDO = RULES["albedo_physical_range"]
 NAMING = RULES["naming"]
 TEXTURES = RULES["textures"]
 _PATTERNS = [re.compile(NAMING[key], re.ASCII) for key in ("pattern", "numbered_texture_part_pattern")]
@@ -66,3 +67,12 @@ def mesh_name(source, prefix):
     if issue:
         raise ValueError(issue)
     return result
+
+def albedo_severity(count, total):
+    """Exact, strict ratio boundaries for the number of eligible pixels."""
+    from fractions import Fraction
+    for key in ("fail", "warn"):
+        limit = Fraction(str(ALBEDO[key + "_ratio"]))
+        if count * limit.denominator > total * limit.numerator:
+            return key
+    return "pass"
