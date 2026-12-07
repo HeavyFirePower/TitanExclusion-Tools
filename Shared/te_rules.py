@@ -1,4 +1,4 @@
-"""Pure v1.0 rules shared by Blender and the desktop source-image auditor."""
+"""Pure v1.0 rules for Blender, Painter and the desktop source-image auditor."""
 import json
 from pathlib import Path
 import re
@@ -7,18 +7,31 @@ RULES = json.loads(Path(__file__).with_name("te_rules_schema.json").read_text(en
 ALBEDO = RULES["albedo_physical_range"]
 NAMING = RULES["naming"]
 TEXTURES = RULES["textures"]
+_EXCLUDED_DIRECTORIES = frozenset(name.casefold() for name in RULES["excluded_directories"])
 _PATTERNS = [re.compile(NAMING[key], re.ASCII) for key in ("pattern", "numbered_texture_part_pattern")]
+_UDIM_SUFFIX = re.compile(NAMING["udim_suffix_pattern"], re.ASCII)
 _ABBR = re.compile("(?i:" + "|".join(map(re.escape, NAMING["abbreviation_replacements"])) +
                    r")(?=[A-Z0-9_\W]|$)")
 _EXPANSIONS = {k.casefold(): v for k, v in NAMING["abbreviation_replacements"].items()}
 
+def split_texture_tile(stem):
+    """Split a source stem (without file extension) into channel-bearing stem and tile ID."""
+    match = _UDIM_SUFFIX.search(stem)
+    if match:
+        return stem[:match.start()], match["tile"]
+    return stem, None
+
+
 def name_issue(name, expected=None):
     """Return the first actionable issue, as a stable bilingual message key."""
-    descriptor = name.rsplit("_", 1)[-1]
     texture = NAMING["roles"]["texture"]
+    if name.startswith(texture + "_"):
+        name, _ = split_texture_tile(name)
+    descriptor = name.rsplit("_", 1)[-1]
     if expected == texture and descriptor in TEXTURES["forbidden_suffixes"]:
         return "height"
-    match = next((m for pattern in _PATTERNS if (m := pattern.fullmatch(name))), None)
+    matches = (pattern.fullmatch(name) for pattern in _PATTERNS)
+    match = next((result for result in matches if result), None)
     if not match:
         return "format"
     prefix = match["prefix"]
@@ -35,11 +48,18 @@ def name_issue(name, expected=None):
         return "number"
     return None
 
+def excluded_directory(path, *, include_legacy=False):
+    """Check complete directory components. The opt-in applies only to Legacy."""
+    parts = (part.casefold() for part in re.split(r"[/\\]+", str(path)))
+    return any(part in _EXCLUDED_DIRECTORIES and (part != "legacy" or not include_legacy)
+               for part in parts)
+
+
 def forbidden_directory(path):
     forbidden = {part.casefold() for part in RULES["forbidden_path_segments"]}
     return any(part.casefold() in forbidden for part in re.split(r"[/\\]+", str(path)))
 
-def _pascal(text):
+def pascal_part(text):
     text = _ABBR.sub(lambda m: _EXPANSIONS[m[0].casefold()], text)
     if re.search(r"[^A-Za-z0-9\s.-]", text):
         raise ValueError("format")
@@ -60,8 +80,8 @@ def mesh_name(source, prefix):
         serial = fields.pop().zfill(2)
     if len(fields) > 2:
         raise ValueError("format")
-    asset = _pascal(fields[0])
-    part = _pascal(fields[1]) if len(fields) > 1 else NAMING["default_part"]
+    asset = pascal_part(fields[0])
+    part = pascal_part(fields[1]) if len(fields) > 1 else NAMING["default_part"]
     result = "_".join((prefix, asset, part, serial))
     issue = name_issue(result, prefix)
     if issue:
@@ -76,3 +96,11 @@ def albedo_severity(count, total):
         if count * limit.denominator > total * limit.numerator:
             return key
     return "pass"
+
+
+def measure_albedo(path, prefer_pillow=True):
+    """Run the desktop auditor's full-resolution Rule 26 on a base-color image."""
+    from importlib import import_module
+    parent = (__package__ or "").rpartition(".")[0]
+    analyzer = import_module((parent + ".TextureAuditorGUI.albedo").lstrip("."))
+    return analyzer.measure(Path(path), prefer_pillow=prefer_pillow)
